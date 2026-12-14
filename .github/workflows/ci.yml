@@ -105,7 +105,7 @@ jobs:
         run: sudo apt-get update
 
       - name: Install native build dependencies
-        uses: awalsh128/cache-apt-pkgs-action@v1
+        uses: awalsh128/cache-apt-pkgs-action@v2
         with:
           packages: libgtk-4-dev libwebkitgtk-6.0-dev libasound2-dev libx11-dev
           version: 1.0
@@ -173,7 +173,7 @@ jobs:
         run: sudo apt-get update
 
       - name: Install native build dependencies
-        uses: awalsh128/cache-apt-pkgs-action@v1
+        uses: awalsh128/cache-apt-pkgs-action@v2
         with:
           packages: libgtk-4-dev libwebkitgtk-6.0-dev libasound2-dev libx11-dev
           version: 1.0
@@ -274,7 +274,7 @@ jobs:
         run: sudo apt-get update
 
       - name: Install native build dependencies
-        uses: awalsh128/cache-apt-pkgs-action@v1
+        uses: awalsh128/cache-apt-pkgs-action@v2
         with:
           packages: libgtk-4-dev libwebkitgtk-6.0-dev libasound2-dev libx11-dev
           version: 1.0
