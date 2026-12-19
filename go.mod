@@ -38,7 +38,7 @@ require (
 	go.opentelemetry.io/otel/trace v1.48.0
 	golang.org/x/image v0.48.0
 	golang.org/x/mod v0.43.0
-	google.golang.org/genai v1.80.0
+	google.golang.org/genai v1.83.0
 	gopkg.in/yaml.v3 v3.0.1
 	modernc.org/sqlite v1.64.0
 )
