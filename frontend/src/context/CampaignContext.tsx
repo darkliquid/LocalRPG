@@ -48,6 +48,9 @@ function useCampaignValue() {
 
   const [gameState, setGameState] = useState<GameState | null>(null);
   const [chronicle, setChronicle] = useState<Turn[]>([]);
+  // Incremented when an /undo turn arrives so an older initial getChronicle()
+  // response cannot restore turns that were just rewound.
+  const undoEpochRef = useRef(0);
   const [graph, setGraph] = useState<GraphData | null>(null);
   // The campaign's notes, as the codex lists them. It grows as turns create
   // entities, so it is refetched rather than held from first load.
@@ -268,21 +271,38 @@ function useCampaignValue() {
       setSegmentAudioProgress({});
       return;
     }
+    let cancelled = false;
+    const undoEpoch = undoEpochRef.current;
     client
       .getChronicle()
-      .then(setChronicle)
-      .catch((err) =>
-        report({ text: 'Could not load the chronicle.', detail: err instanceof Error ? err.message : String(err) }),
-      );
+      .then((loaded) => {
+        if (cancelled || undoEpochRef.current !== undoEpoch) return;
+        setChronicle((prev) => {
+          if (prev.length === 0) return loaded;
+          const byTurn = new Map<number, Turn>();
+          for (const item of loaded) byTurn.set(item.turn_number, item);
+          for (const item of prev) byTurn.set(item.turn_number, item);
+          return Array.from(byTurn.values()).sort((a, b) => a.turn_number - b.turn_number);
+        });
+      })
+      .catch((err) => {
+        if (cancelled) return;
+        report({ text: 'Could not load the chronicle.', detail: err instanceof Error ? err.message : String(err) });
+      });
     client
       .getFindings()
       .then((res) => {
+        if (cancelled) return;
         setAddressed(new Set(res.addressed.map((a) => a.turn)));
       })
-      .catch((err) =>
-        report({ text: 'Could not load the campaign.', detail: err instanceof Error ? err.message : String(err) }),
-      );
+      .catch((err) => {
+        if (cancelled) return;
+        report({ text: 'Could not load the campaign.', detail: err instanceof Error ? err.message : String(err) });
+      });
     refreshCorpus();
+    return () => {
+      cancelled = true;
+    };
   }, [report, client, refreshCorpus]);
 
   // Poll for background portrait completion when characters in chronicle lack custom portraits
@@ -419,6 +439,7 @@ function useCampaignValue() {
       }
       const turn = event.turn;
       if (turn.input_text === '/undo' || turn.prose === 'Undid previous turn.') {
+        undoEpochRef.current += 1;
         if (client) {
           client
             .getChronicle()

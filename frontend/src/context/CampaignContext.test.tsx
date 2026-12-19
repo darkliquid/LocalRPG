@@ -1,4 +1,4 @@
-import { render, screen, waitFor } from '@testing-library/react';
+import { act, render, screen, waitFor } from '@testing-library/react';
 import { describe, it, expect, vi, afterEach } from 'vitest';
 import { CampaignProvider, useCampaign } from './CampaignContext';
 import { SettingsProvider } from './SettingsContext';
@@ -116,5 +116,34 @@ describe('CampaignProvider', () => {
     // The chronicle had one turn loaded and the stream appends its own, so the
     // provider worked the event rather than dropping it.
     await waitFor(() => expect(screen.getByTestId('turns')).toHaveTextContent('2'));
+  });
+
+  it('keeps a turn streamed while the initial chronicle load is still in flight', async () => {
+    mockCampaign();
+    let resolveChronicle!: (turns: Turn[]) => void;
+    vi.spyOn(APIClient.prototype, 'getChronicle').mockImplementation(
+      () =>
+        new Promise<Turn[]>((resolve) => {
+          resolveChronicle = resolve;
+        }),
+    );
+    vi.spyOn(APIClient, 'streamTurn').mockImplementation(async (_gameID, _body, onEvent) => {
+      onEvent({ type: 'turn', turn } as never);
+    });
+    vi.spyOn(APIClient, 'mergePlaybackLedger').mockResolvedValue({ entries: {} } as never);
+
+    renderProbe();
+    screen.getByRole('button', { name: 'Open' }).click();
+    await waitFor(() => expect(screen.getByTestId('status')).toHaveTextContent('ready'));
+
+    screen.getByRole('button', { name: 'Play' }).click();
+    await waitFor(() => expect(screen.getByTestId('turns')).toHaveTextContent('1'));
+
+    await act(async () => {
+      resolveChronicle([]);
+      await Promise.resolve();
+    });
+
+    expect(screen.getByTestId('turns')).toHaveTextContent('1');
   });
 });
