@@ -28,12 +28,16 @@ jobs:
       - uses: jdx/mise-action@v5
         id: mise
 
-      # Refresh apt indices so superseded package versions on Ubuntu mirrors don't 404.
+      # Drop pre-installed third-party apt lists (such as packages.microsoft.com,
+      # which intermittently 403s on hosted runners) and refresh Ubuntu's own
+      # indices so superseded package versions on Ubuntu mirrors don't 404.
       - name: Update apt repositories
-        run: sudo apt-get update
+        run: |
+          sudo find /etc/apt/sources.list.d -maxdepth 1 -type f ! -name 'ubuntu.sources' -delete
+          sudo apt-get update
 
       - name: Install native build dependencies
-        uses: awalsh128/cache-apt-pkgs-action@v1
+        uses: awalsh128/cache-apt-pkgs-action@v2
         with:
           packages: libgtk-4-dev libwebkitgtk-6.0-dev libasound2-dev libx11-dev
           version: 1.0

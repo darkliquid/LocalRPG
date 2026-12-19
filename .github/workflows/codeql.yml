@@ -51,7 +51,7 @@ jobs:
     steps:
       - uses: actions/checkout@v7
 
-      # The Go extractor builds the module, and this repository pins Go 1.27.1,
+      # The Go extractor builds the module, and this repository pins Go in mise.toml,
       # so the runner's own toolchain is not the one to build with.
       - uses: jdx/mise-action@v5
         if: matrix.language == 'go'
@@ -59,13 +59,18 @@ jobs:
       # Wails v3 links GTK4 and WebKitGTK 6.0, oto links ALSA, and the Wails Linux
       # backend asks pkg-config for X11. Without these the GUI package does not
       # compile, and the extractor would analyse a tree with a hole in it.
+      # Drop pre-installed third-party apt lists (such as packages.microsoft.com,
+      # which intermittently 403s on hosted runners) and refresh Ubuntu's own
+      # indices so superseded package versions on Ubuntu mirrors don't 404.
       - name: Update apt repositories
         if: matrix.language == 'go'
-        run: sudo apt-get update
+        run: |
+          sudo find /etc/apt/sources.list.d -maxdepth 1 -type f ! -name 'ubuntu.sources' -delete
+          sudo apt-get update
 
       - name: Install native build dependencies
         if: matrix.language == 'go'
-        uses: awalsh128/cache-apt-pkgs-action@v1
+        uses: awalsh128/cache-apt-pkgs-action@v2
         with:
           packages: libgtk-4-dev libwebkitgtk-6.0-dev libasound2-dev libx11-dev
 

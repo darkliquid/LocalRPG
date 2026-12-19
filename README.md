@@ -32,7 +32,7 @@ LocalRPG is built around the tabletop creative cycle:
 
 ## Quickstart (`mise`)
 
-The project uses [mise](https://mise.jdx.dev/) for pinned toolchain versioning (Go 1.27.1, Node 26.9.0) and task automation:
+The project uses [mise](https://mise.jdx.dev/) for pinned toolchain versioning (Go 1.27.5, Node 26.9.0) and task automation:
 
 ```bash
 # Setup dependencies
