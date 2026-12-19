@@ -4,7 +4,7 @@ LocalRPG is a local-first, turn-based tabletop RPG client: a single Go binary th
 
 ## Commands
 
-Toolchain is pinned by `mise.toml` (Go 1.27.2, Node 26.9.0, Aube 2.7.2, GoReleaser 2.18.2). Prefer `mise run`, but plain `go`/`aube`/`npm` work if the toolchain is already active.
+Toolchain is pinned by `mise.toml` (Go 1.27.5, Node 26.9.0, Aube 2.7.2, GoReleaser 2.18.2). Prefer `mise run`, but plain `go`/`aube`/`npm` work if the toolchain is already active.
 
 ```bash
 mise run setup          # go mod download + cd frontend && aube install
