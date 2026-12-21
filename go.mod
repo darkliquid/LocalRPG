@@ -24,7 +24,7 @@ require (
 	github.com/srwiley/rasterx v0.0.0-20220730225603-2ab79fcdd4ef
 	github.com/wailsapp/wails/v3 v3.1.0
 	github.com/yalue/onnxruntime_go v1.38.0
-	github.com/yuin/goldmark v1.8.7
+	github.com/yuin/goldmark v1.8.8
 	go.opentelemetry.io/contrib/instrumentation/net/http/otelhttp v0.73.0
 	go.opentelemetry.io/otel v1.48.0
 	go.opentelemetry.io/otel/exporters/otlp/otlplog/otlploggrpc v0.24.0
