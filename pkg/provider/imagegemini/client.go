@@ -44,16 +44,29 @@ func (g *GeminiImageClient) setLastUsage(u media.Usage) {
 // NewGeminiImageClient initializes a new GeminiImageClient using credentials from
 // the configuration or environment.
 func NewGeminiImageClient(cfg config.ImageConfig, sharedKey string) (*GeminiImageClient, error) {
+	return newGeminiImageClient(cfg, sharedKey, "", nil)
+}
+
+func newGeminiImageClient(cfg config.ImageConfig, sharedKey, baseURL string, httpClient *http.Client) (*GeminiImageClient, error) {
 	apiKey, err := media.ResolveGeminiImageAPIKey(cfg.APIKey, sharedKey)
 	if err != nil {
 		return nil, err
 	}
 
+	if httpClient == nil {
+		httpClient = &http.Client{Transport: telemetry.HTTPTransport(nil)}
+	}
+	var httpOpts genai.HTTPOptions
+	if baseURL != "" {
+		httpOpts.BaseURL = baseURL
+	}
+
 	ctx := context.Background()
 	client, err := genai.NewClient(ctx, &genai.ClientConfig{
-		APIKey:     apiKey,
-		Backend:    genai.BackendGeminiAPI,
-		HTTPClient: &http.Client{Transport: telemetry.HTTPTransport(nil)},
+		APIKey:      apiKey,
+		Backend:     genai.BackendGeminiAPI,
+		HTTPClient:  httpClient,
+		HTTPOptions: httpOpts,
 	})
 	if err != nil {
 		return nil, fmt.Errorf("gemini: create image client: %w", err)
@@ -146,7 +159,7 @@ func (g *GeminiImageClient) generateGeminiImage(ctx context.Context, prompt stri
 	}
 
 	resp, err := g.client.Models.GenerateContent(ctx, g.model, contents, reqCfg)
-	if err != nil && imgCfg.AspectRatio != "" && isUnsupportedImageOption(err) {
+	if err != nil && isUnsupportedImageOption(err) {
 		// Model-specific options (such as an aspect ratio a given image model does
 		// not accept) are worth dropping rather than failing the generation.
 		resp, err = g.client.Models.GenerateContent(ctx, g.model, contents, fallbackCfg)

@@ -89,9 +89,9 @@ func TestListGeminiVoicesMapsFieldsAndFilters(t *testing.T) {
 	}))
 	defer server.Close()
 
-	restore := media.GeminiAPIBaseURL
-	media.GeminiAPIBaseURL = server.URL
-	defer func() { media.GeminiAPIBaseURL = restore }()
+	restore := media.GeminiVoicesAPIBaseURL
+	media.GeminiVoicesAPIBaseURL = server.URL
+	defer func() { media.GeminiVoicesAPIBaseURL = restore }()
 
 	voices, err := media.ListGeminiVoices(context.Background(), "test-key", media.GeminiVoiceSearch{
 		Query:        "storyteller",
@@ -146,9 +146,9 @@ func TestGeminiVoiceFallsBackToDisplayNameForID(t *testing.T) {
 	}))
 	defer server.Close()
 
-	restore := media.GeminiAPIBaseURL
-	media.GeminiAPIBaseURL = server.URL
-	defer func() { media.GeminiAPIBaseURL = restore }()
+	restore := media.GeminiVoicesAPIBaseURL
+	media.GeminiVoicesAPIBaseURL = server.URL
+	defer func() { media.GeminiVoicesAPIBaseURL = restore }()
 
 	voices, err := media.ListGeminiVoices(context.Background(), "test-key", media.GeminiVoiceSearch{})
 	if err != nil {
@@ -156,5 +156,14 @@ func TestGeminiVoiceFallsBackToDisplayNameForID(t *testing.T) {
 	}
 	if len(voices) != 1 || voices[0].ID != "No ID Voice" || voices[0].Name != "No ID Voice" {
 		t.Fatalf("expected display name to stand in for ID, got %+v", voices)
+	}
+}
+
+func TestGeminiCatalogDefaultBaseURLs(t *testing.T) {
+	if want := "https://generativelanguage.googleapis.com/v1"; media.GeminiAPIBaseURL != want {
+		t.Errorf("GeminiAPIBaseURL = %q, want %q", media.GeminiAPIBaseURL, want)
+	}
+	if want := "https://generativelanguage.googleapis.com/v1beta"; media.GeminiVoicesAPIBaseURL != want {
+		t.Errorf("GeminiVoicesAPIBaseURL = %q, want %q", media.GeminiVoicesAPIBaseURL, want)
 	}
 }

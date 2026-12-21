@@ -19,11 +19,15 @@ import (
 // the requests become client spans.
 var catalogHTTPClient = &http.Client{Transport: telemetry.HTTPTransport(nil)}
 
-// GeminiAPIBaseURL is the public Gemini API host. The model and voice
-// catalogues are plain JSON REST endpoints, so they are called directly rather
-// than through the genai client (the pinned SDK has no voices surface). It is a
-// variable so a test can point it at a stub server.
-var GeminiAPIBaseURL = "https://generativelanguage.googleapis.com/v1beta"
+// GeminiAPIBaseURL is the public Gemini v1 API host, used for the model
+// catalogue so the editor only offers models served by the stable v1 API. It is
+// a variable so a test can point it at a stub server.
+var GeminiAPIBaseURL = "https://generativelanguage.googleapis.com/v1"
+
+// GeminiVoicesAPIBaseURL is the Gemini Voices API host. Google currently serves
+// the extended voice library (/voices) only on v1beta (/v1/voices returns 404).
+// It is a variable so a test can point it at a stub server.
+var GeminiVoicesAPIBaseURL = "https://generativelanguage.googleapis.com/v1beta"
 
 // geminiCatalogTimeout bounds one catalogue request.
 const geminiCatalogTimeout = 20 * time.Second
@@ -73,7 +77,7 @@ func ListGeminiModels(ctx context.Context, apiKey string) ([]GeminiModel, error)
 			query.Set("pageToken", pageToken)
 		}
 		var payload geminiModelsResponse
-		if err := geminiGET(ctx, "/models", key, query, &payload); err != nil {
+		if err := geminiGET(ctx, GeminiAPIBaseURL, "/models", key, query, &payload); err != nil {
 			return nil, err
 		}
 		for _, m := range payload.Models {
@@ -180,7 +184,7 @@ func ListGeminiVoices(ctx context.Context, apiKey string, search GeminiVoiceSear
 		}
 
 		var payload geminiVoicesResponse
-		if err := geminiGET(ctx, "/voices", key, query, &payload); err != nil {
+		if err := geminiGET(ctx, GeminiVoicesAPIBaseURL, "/voices", key, query, &payload); err != nil {
 			return nil, err
 		}
 		for _, v := range payload.Voices {
@@ -253,11 +257,11 @@ func requireGeminiKey(apiKey string) (string, error) {
 
 // geminiGET issues one authenticated GET against the Gemini API and decodes the
 // JSON body into out.
-func geminiGET(ctx context.Context, path, apiKey string, query url.Values, out any) error {
+func geminiGET(ctx context.Context, baseURL, path, apiKey string, query url.Values, out any) error {
 	ctx, cancel := context.WithTimeout(ctx, geminiCatalogTimeout)
 	defer cancel()
 
-	endpoint := GeminiAPIBaseURL + path
+	endpoint := baseURL + path
 	if encoded := query.Encode(); encoded != "" {
 		endpoint += "?" + encoded
 	}

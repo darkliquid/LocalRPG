@@ -61,21 +61,6 @@ func NewGeminiProvider(id string, opts GeminiProviderOptions) (*GeminiProvider, 
 		model = "gemini-2.5-flash"
 	}
 
-	apiKey := opts.APIKey
-	client := opts.Client
-	if client == nil {
-		ctx := context.Background()
-		var err error
-		client, err = genai.NewClient(ctx, &genai.ClientConfig{
-			APIKey:     apiKey,
-			Backend:    genai.BackendGeminiAPI,
-			HTTPClient: &http.Client{Transport: telemetry.HTTPTransport(nil)},
-		})
-		if err != nil {
-			return nil, fmt.Errorf("gemini: create client: %w", err)
-		}
-	}
-
 	baseURL := strings.TrimRight(opts.BaseURL, "/")
 	if baseURL == "" {
 		baseURL = "https://generativelanguage.googleapis.com"
@@ -83,6 +68,26 @@ func NewGeminiProvider(id string, opts GeminiProviderOptions) (*GeminiProvider, 
 	httpClient := opts.HTTPClient
 	if httpClient == nil {
 		httpClient = &http.Client{Transport: telemetry.HTTPTransport(nil)}
+	}
+
+	apiKey := opts.APIKey
+	client := opts.Client
+	if client == nil {
+		ctx := context.Background()
+		var httpOpts genai.HTTPOptions
+		if strings.TrimSpace(opts.BaseURL) != "" {
+			httpOpts.BaseURL = baseURL
+		}
+		var err error
+		client, err = genai.NewClient(ctx, &genai.ClientConfig{
+			APIKey:      apiKey,
+			Backend:     genai.BackendGeminiAPI,
+			HTTPClient:  httpClient,
+			HTTPOptions: httpOpts,
+		})
+		if err != nil {
+			return nil, fmt.Errorf("gemini: create client: %w", err)
+		}
 	}
 
 	return &GeminiProvider{
@@ -231,7 +236,7 @@ func (g *GeminiProvider) interactionsPayload(prevInteractionID string, req harne
 // own failure vocabulary rather than the provider's. A client that was never configured
 // falls back to the standard one.
 func (g *GeminiProvider) postInteractions(ctx context.Context, bodyBytes []byte) ([]byte, error) {
-	url := fmt.Sprintf("%s/v1beta/interactions", strings.TrimRight(g.baseURL, "/"))
+	url := fmt.Sprintf("%s/v1/interactions", strings.TrimRight(g.baseURL, "/"))
 	httpReq, err := http.NewRequestWithContext(ctx, http.MethodPost, url, bytes.NewReader(bodyBytes))
 	if err != nil {
 		return nil, fmt.Errorf("gemini interactions: new request: %w", err)
@@ -354,21 +359,7 @@ func (g *GeminiProvider) buildGenerateConfig(req harness.GenerateRequest) *genai
 		cfg.TopK = &topK
 	}
 
-	// ThinkingConfig
-	if g.thinkingBudget != nil {
-		cfg.ThinkingConfig = &genai.ThinkingConfig{}
-		budget := *g.thinkingBudget
-		if budget == 0 {
-			cfg.ThinkingConfig.ThinkingBudget = genai.Ptr(int32(0))
-			cfg.ThinkingConfig.IncludeThoughts = false
-		} else if budget > 0 {
-			cfg.ThinkingConfig.ThinkingBudget = genai.Ptr(int32(budget))
-			cfg.ThinkingConfig.IncludeThoughts = true
-		} else {
-			// -1 indicates dynamic thinking
-			cfg.ThinkingConfig.IncludeThoughts = true
-		}
-	}
+	cfg.ThinkingConfig = g.buildThinkingConfig()
 
 	// Tools
 	if len(req.Tools) > 0 {
@@ -387,6 +378,35 @@ func (g *GeminiProvider) buildGenerateConfig(req harness.GenerateRequest) *genai
 	}
 
 	return cfg
+}
+
+func (g *GeminiProvider) buildThinkingConfig() *genai.ThinkingConfig {
+	if g.thinkingBudget == nil {
+		return nil
+	}
+	budget := *g.thinkingBudget
+	if budget == 0 {
+		// Only Gemini 2.5 models accept thinkingBudget: 0 to turn thinking off;
+		// Gemini 3+ (e.g. gemini-3.8-flash), Gemini 2.0, and Gemma models reject it
+		// with INVALID_ARGUMENT, and IncludeThoughts defaults to false when omitted.
+		if !strings.HasPrefix(strings.ToLower(g.model), "gemini-2.5") {
+			return nil
+		}
+		return &genai.ThinkingConfig{
+			ThinkingBudget:  genai.Ptr(int32(0)),
+			IncludeThoughts: false,
+		}
+	}
+	if budget > 0 {
+		return &genai.ThinkingConfig{
+			ThinkingBudget:  genai.Ptr(int32(budget)),
+			IncludeThoughts: true,
+		}
+	}
+	// -1 indicates dynamic thinking
+	return &genai.ThinkingConfig{
+		IncludeThoughts: true,
+	}
 }
 
 // pendingToolCall is an assistant function call waiting for its answer. Gemini matches a
@@ -548,12 +568,36 @@ func (b *geminiContents) matchToolCall(toolCallID string) pendingToolCall {
 	return call
 }
 
+// isUnsupportedThinkingError reports whether a 400 / INVALID_ARGUMENT response
+// rejected ThinkingConfig for the selected model, so callers can retry once
+// without it.
+func isUnsupportedThinkingError(err error) bool {
+	if err == nil {
+		return false
+	}
+	msg := strings.ToLower(err.Error())
+	if !strings.Contains(msg, "invalid_argument") && !strings.Contains(msg, "400") {
+		return false
+	}
+	for _, marker := range []string{"thinkingconfig", "thinking_config", "thinkingbudget", "thinking_budget", "thinking"} {
+		if strings.Contains(msg, marker) {
+			return true
+		}
+	}
+	return false
+}
+
 // Generate makes one non-streaming call and returns the whole reply.
 func (g *GeminiProvider) Generate(ctx context.Context, req harness.GenerateRequest) (*harness.GenerateResponse, error) {
 	cfg := g.buildGenerateConfig(req)
 	contents := g.buildContents(req)
 
 	resp, err := g.client.Models.GenerateContent(ctx, g.model, contents, cfg)
+	if err != nil && cfg.ThinkingConfig != nil && isUnsupportedThinkingError(err) {
+		retryCfg := *cfg
+		retryCfg.ThinkingConfig = nil
+		resp, err = g.client.Models.GenerateContent(ctx, g.model, contents, &retryCfg)
+	}
 	if err != nil {
 		return nil, mapGeminiError(err)
 	}
@@ -613,15 +657,28 @@ func (g *GeminiProvider) Stream(ctx context.Context, req harness.GenerateRequest
 	cfg := g.buildGenerateConfig(req)
 	contents := g.buildContents(req)
 
+	if err := g.streamOnce(ctx, contents, cfg, out, true); err != nil {
+		mappedErr := mapGeminiError(err)
+		out <- harness.StreamChunk{Error: mappedErr, Done: true}
+		return mappedErr
+	}
+	return nil
+}
+
+func (g *GeminiProvider) streamOnce(ctx context.Context, contents []*genai.Content, cfg *genai.GenerateContentConfig, out chan<- harness.StreamChunk, allowThinkingRetry bool) error {
 	iter := g.client.Models.GenerateContentStream(ctx, g.model, contents, cfg)
 
 	var lastThoughtSignature []byte
 	var usage *harness.Usage
+	emitted := false
 	for resp, err := range iter {
 		if err != nil {
-			mappedErr := mapGeminiError(err)
-			out <- harness.StreamChunk{Error: mappedErr, Done: true}
-			return mappedErr
+			if !emitted && allowThinkingRetry && cfg.ThinkingConfig != nil && isUnsupportedThinkingError(err) {
+				retryCfg := *cfg
+				retryCfg.ThinkingConfig = nil
+				return g.streamOnce(ctx, contents, &retryCfg, out, false)
+			}
+			return err
 		}
 		if u := usageFromMetadata(g.model, resp.UsageMetadata); u != nil {
 			usage = u
@@ -669,6 +726,7 @@ func (g *GeminiProvider) Stream(ctx context.Context, req harness.GenerateRequest
 			}
 
 			if len(textParts) > 0 || len(toolCalls) > 0 {
+				emitted = true
 				out <- harness.StreamChunk{
 					Text:      strings.Join(textParts, ""),
 					ToolCalls: toolCalls,

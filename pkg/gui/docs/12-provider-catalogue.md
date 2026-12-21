@@ -87,7 +87,7 @@ provider is your own name for it.
 
 | Provider ID | Tier | Source | Ledger key | Presets and models |
 | --- | --- | --- | --- | --- |
-| `embedding:gemini` | cloud | gemini | `embedding:gemini` | `text-embedding-004` |
+| `embedding:gemini` | cloud | gemini | `embedding:gemini` | `gemini-embedding-001` |
 | `embedding:onnx` | offline-neural | builtin | `embedding:onnx` | `onnx` |
 | `embedding:openai` | cloud | http | `embedding:openai` | `nomic-embed-text`, `text-embedding-3-small` |
 

@@ -38,7 +38,8 @@ func TestGeminiTTSSynthesizeAppliesDirection(t *testing.T) {
 		Backend:    genai.BackendGeminiAPI,
 		HTTPClient: server.Client(),
 		HTTPOptions: genai.HTTPOptions{
-			BaseURL: server.URL,
+			BaseURL:    server.URL,
+			APIVersion: "v1beta",
 		},
 	})
 	if err != nil {
@@ -107,6 +108,9 @@ func TestGeminiTTSSpeechCueCapabilities(t *testing.T) {
 
 func TestGeminiTTSSynthesize(t *testing.T) {
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if !strings.HasPrefix(r.URL.Path, "/v1beta/") {
+			t.Errorf("expected /v1beta/ path, got %q", r.URL.Path)
+		}
 		body, _ := io.ReadAll(r.Body)
 		bodyStr := string(body)
 
@@ -145,7 +149,8 @@ func TestGeminiTTSSynthesize(t *testing.T) {
 		Backend:    genai.BackendGeminiAPI,
 		HTTPClient: server.Client(),
 		HTTPOptions: genai.HTTPOptions{
-			BaseURL: server.URL,
+			BaseURL:    server.URL,
+			APIVersion: "v1beta",
 		},
 	})
 	if err != nil {
@@ -198,7 +203,8 @@ func TestGeminiTTSWrapsPCM(t *testing.T) {
 		Backend:    genai.BackendGeminiAPI,
 		HTTPClient: server.Client(),
 		HTTPOptions: genai.HTTPOptions{
-			BaseURL: server.URL,
+			BaseURL:    server.URL,
+			APIVersion: "v1beta",
 		},
 	})
 	if err != nil {
@@ -248,7 +254,8 @@ func TestGeminiTTSSynthesizeGroupBuildsTwoSpeakerConfig(t *testing.T) {
 		Backend:    genai.BackendGeminiAPI,
 		HTTPClient: server.Client(),
 		HTTPOptions: genai.HTTPOptions{
-			BaseURL: server.URL,
+			BaseURL:    server.URL,
+			APIVersion: "v1beta",
 		},
 	})
 	if err != nil {
@@ -284,6 +291,9 @@ func TestGeminiTTSSynthesizeGroupBuildsTwoSpeakerConfig(t *testing.T) {
 func TestGeminiTTSSynthesizeGroupAnnotatesEachPartWithSpeaker(t *testing.T) {
 	var gotBody string
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if !strings.HasPrefix(r.URL.Path, "/v1beta/") {
+			t.Errorf("expected /v1beta/ path, got %q", r.URL.Path)
+		}
 		body, _ := io.ReadAll(r.Body)
 		gotBody = string(body)
 
@@ -332,7 +342,8 @@ func TestGeminiTTSSynthesizeGroupAnnotatesEachPartWithSpeaker(t *testing.T) {
 		Backend:    genai.BackendGeminiAPI,
 		HTTPClient: server.Client(),
 		HTTPOptions: genai.HTTPOptions{
-			BaseURL: server.URL,
+			BaseURL:    server.URL,
+			APIVersion: "v1beta",
 		},
 	})
 	if err != nil {

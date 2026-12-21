@@ -67,6 +67,10 @@ type GeminiTTSClient struct {
 
 // NewGeminiTTSClient builds a GeminiTTSClient using the configured or shared API key.
 func NewGeminiTTSClient(cfg config.TTSConfig, sharedKey string) (*GeminiTTSClient, error) {
+	return newGeminiTTSClient(cfg, sharedKey, "", nil)
+}
+
+func newGeminiTTSClient(cfg config.TTSConfig, sharedKey, baseURL string, httpClient *http.Client) (*GeminiTTSClient, error) {
 	apiKey, err := media.ResolveGeminiTTSAPIKey(cfg.APIKey, sharedKey)
 	if err != nil {
 		return nil, err
@@ -74,11 +78,24 @@ func NewGeminiTTSClient(cfg config.TTSConfig, sharedKey string) (*GeminiTTSClien
 
 	trace.RegisterSecret(apiKey)
 
+	if httpClient == nil {
+		httpClient = &http.Client{Transport: telemetry.HTTPTransport(nil)}
+	}
+	// Gemini speech synthesis (generation_config.speechConfig, Part.speechMetadata,
+	// and the *-tts models) is not yet available on v1: /v1/ rejects speechConfig
+	// with 400 INVALID_ARGUMENT and 404s on TTS models. Pin v1beta until Google
+	// publishes TTS on v1.
+	httpOpts := genai.HTTPOptions{APIVersion: "v1beta"}
+	if baseURL != "" {
+		httpOpts.BaseURL = baseURL
+	}
+
 	ctx := context.Background()
 	client, err := genai.NewClient(ctx, &genai.ClientConfig{
-		APIKey:     apiKey,
-		Backend:    genai.BackendGeminiAPI,
-		HTTPClient: &http.Client{Transport: telemetry.HTTPTransport(nil)},
+		APIKey:      apiKey,
+		Backend:     genai.BackendGeminiAPI,
+		HTTPClient:  httpClient,
+		HTTPOptions: httpOpts,
 	})
 	if err != nil {
 		return nil, fmt.Errorf("gemini: create tts client: %w", err)

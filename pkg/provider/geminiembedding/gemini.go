@@ -4,19 +4,23 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"net/http"
 	"strings"
 	"sync"
 
 	"github.com/darkliquid/localrpg/pkg/embeddings"
 	"github.com/darkliquid/localrpg/pkg/harness"
 	"github.com/darkliquid/localrpg/pkg/provider"
+	"github.com/darkliquid/localrpg/pkg/telemetry"
 	"google.golang.org/genai"
 )
 
-// ClientConfig is one Gemini embedding configuration: the API key and the model.
+// ClientConfig is one Gemini embedding configuration: the API key, the model,
+// and the requested vector width.
 type ClientConfig struct {
-	APIKey string `json:"api_key"`
-	Model  string `json:"model"`
+	APIKey     string `json:"api_key"`
+	Model      string `json:"model"`
+	Dimensions int    `json:"dimensions,omitempty"`
 }
 
 // Client calls Google's Gemini embedding model for the campaign index. It builds
@@ -25,6 +29,8 @@ type Client struct {
 	apiKey     string
 	model      string
 	dimensions int
+	baseURL    string
+	httpClient *http.Client
 
 	mu        sync.Mutex
 	lastUsage harness.Usage
@@ -44,7 +50,7 @@ func init() {
 			ID:          string(provider.KeyEmbeddingGemini),
 			Family:      provider.FamilyEmbedding,
 			Label:       "Google Gemini Embeddings",
-			Description: "Vector embeddings via Google GenAI embedding API (text-embedding-004)",
+			Description: "Vector embeddings via Google GenAI v1 embedding API (gemini-embedding-001)",
 			Source:      "gemini",
 			Tier:        provider.TierCloud,
 			Features:    []provider.Feature{provider.FeatureKeyRequired},
@@ -52,7 +58,7 @@ func init() {
 				{ID: "gemini", Order: 1, Label: "Google Gemini",
 					Description: "Gemini embeddings through the Google GenAI API. Uses the shared Gemini key from the Providers tab.",
 					Config: map[string]any{
-						"type": "gemini", "model": "text-embedding-004",
+						"type": "gemini", "model": "gemini-embedding-001",
 					}},
 			},
 		},
@@ -69,16 +75,20 @@ func init() {
 }
 
 // NewClient builds a client from the configuration, defaulting the model to
-// text-embedding-004.
+// gemini-embedding-001 and the vector width to 768.
 func NewClient(cfg ClientConfig) *Client {
 	model := cfg.Model
 	if model == "" {
-		model = "text-embedding-004"
+		model = "gemini-embedding-001"
+	}
+	dims := cfg.Dimensions
+	if dims <= 0 {
+		dims = 768
 	}
 	return &Client{
 		apiKey:     cfg.APIKey,
 		model:      model,
-		dimensions: 768,
+		dimensions: dims,
 	}
 }
 
@@ -99,9 +109,19 @@ func (c *Client) Embed(ctx context.Context, texts []string) ([][]float32, error)
 	if len(texts) == 0 {
 		return nil, nil
 	}
+	httpClient := c.httpClient
+	if httpClient == nil {
+		httpClient = &http.Client{Transport: telemetry.HTTPTransport(nil)}
+	}
+	var httpOpts genai.HTTPOptions
+	if c.baseURL != "" {
+		httpOpts.BaseURL = c.baseURL
+	}
 	client, err := genai.NewClient(ctx, &genai.ClientConfig{
-		APIKey:  c.apiKey,
-		Backend: genai.BackendGeminiAPI,
+		APIKey:      c.apiKey,
+		Backend:     genai.BackendGeminiAPI,
+		HTTPClient:  httpClient,
+		HTTPOptions: httpOpts,
 	})
 	if err != nil {
 		return nil, fmt.Errorf("create gemini client: %w", err)
@@ -119,7 +139,14 @@ func (c *Client) Embed(ctx context.Context, texts []string) ([][]float32, error)
 		}
 	}
 
-	resp, err := client.Models.EmbedContent(ctx, modelName, contents, nil)
+	var embedCfg *genai.EmbedContentConfig
+	if c.dimensions > 0 {
+		embedCfg = &genai.EmbedContentConfig{
+			OutputDimensionality: genai.Ptr(int32(c.dimensions)),
+		}
+	}
+
+	resp, err := client.Models.EmbedContent(ctx, modelName, contents, embedCfg)
 	if err != nil {
 		return nil, fmt.Errorf("gemini embed content: %w", err)
 	}
