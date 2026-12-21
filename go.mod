@@ -20,8 +20,8 @@ require (
 	github.com/hajimehoshi/go-mp3 v0.3.4
 	github.com/k2-fsa/sherpa-onnx-go v1.13.8
 	github.com/pion/opus v0.1.1-0.20260923000601-86ced7318333
-	github.com/srwiley/oksvg v0.0.0-20221011165216-be6e8873101c
-	github.com/srwiley/rasterx v0.0.0-20220730225603-2ab79fcdd4ef
+	github.com/srwiley/oksvg v0.1.0
+	github.com/srwiley/rasterx v0.0.0-20261128041338-3ef3aeed05cd
 	github.com/wailsapp/wails/v3 v3.1.0
 	github.com/yalue/onnxruntime_go v1.38.0
 	github.com/yuin/goldmark v1.8.7
