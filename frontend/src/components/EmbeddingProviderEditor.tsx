@@ -147,7 +147,7 @@ export const EmbeddingProviderEditor: React.FC<EmbeddingProviderEditorProps> = (
               id="embedding-model"
               type="text"
               className={inputClass}
-              placeholder={value.type === 'gemini' ? 'text-embedding-004' : 'text-embedding-3-small'}
+              placeholder={value.type === 'gemini' ? 'gemini-embedding-001' : 'text-embedding-3-small'}
               value={value.model ?? ''}
               onChange={(e) => set({ model: e.target.value })}
             />

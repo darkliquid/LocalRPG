@@ -695,6 +695,9 @@ func TestGeminiProviderBuildContentsEchoesThoughtSignature(t *testing.T) {
 
 func TestGeminiProviderInteractionsStepsSchema(t *testing.T) {
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path != "/v1/interactions" {
+			t.Errorf("interactions path = %q, want %q", r.URL.Path, "/v1/interactions")
+		}
 		w.Header().Set("Content-Type", "application/json")
 		fmt.Fprint(w, `{
 			"id": "v1_test_interaction_step_id",
@@ -759,5 +762,109 @@ func TestGeminiProviderInteractionsStepsSchema(t *testing.T) {
 	}
 	if contResp.Text != "The corridor ahead is shrouded in impenetrable mist." {
 		t.Errorf("ContinueSession text = %q, want %q", contResp.Text, "The corridor ahead is shrouded in impenetrable mist.")
+	}
+}
+
+func TestNewGeminiProviderDefaultClientTargetsV1(t *testing.T) {
+	t.Setenv("GOOGLE_GENAI_API_VERSION", "")
+	var gotPath string
+	var gotBody string
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		gotPath = r.URL.Path
+		body, _ := io.ReadAll(r.Body)
+		gotBody = string(body)
+		if strings.Contains(gotBody, `"thinkingBudget":0`) {
+			w.Header().Set("Content-Type", "application/json")
+			w.WriteHeader(http.StatusBadRequest)
+			fmt.Fprint(w, `{"error":{"code":400,"message":"thinkingBudget 0 is not supported by gemini-3.8-flash","status":"INVALID_ARGUMENT"}}`)
+			return
+		}
+		w.Header().Set("Content-Type", "application/json")
+		fmt.Fprint(w, `{
+			"candidates": [
+				{
+					"content": {"parts": [{"text": "A lantern flickers in the rain."}], "role": "model"},
+					"finishReason": "STOP"
+				}
+			]
+		}`)
+	}))
+	defer server.Close()
+
+	budget := 0
+	provider, err := geminillm.NewGeminiProvider("test-gemini", geminillm.GeminiProviderOptions{
+		Model:          "gemini-3.8-flash",
+		APIKey:         "test-key",
+		ThinkingBudget: &budget,
+		BaseURL:        server.URL,
+		HTTPClient:     server.Client(),
+	})
+	if err != nil {
+		t.Fatalf("NewGeminiProvider: %v", err)
+	}
+
+	resp, err := provider.Generate(context.Background(), harness.GenerateRequest{
+		System: "You are the GM",
+		Prompt: "Describe the gate.",
+	})
+	if err != nil {
+		t.Fatalf("Generate failed (path=%q): %v", gotPath, err)
+	}
+	if gotPath != "/v1/models/gemini-3.8-flash:generateContent" {
+		t.Errorf("request path = %q, want %q", gotPath, "/v1/models/gemini-3.8-flash:generateContent")
+	}
+	if strings.Contains(gotBody, "thinkingConfig") {
+		t.Errorf("expected gemini-3.8-flash with thinking_budget 0 to omit thinkingConfig, got: %s", gotBody)
+	}
+	if resp.Text != "A lantern flickers in the rain." {
+		t.Errorf("resp.Text = %q, want %q", resp.Text, "A lantern flickers in the rain.")
+	}
+}
+
+func TestGeminiProviderDropsUnsupportedThinkingConfigOnRetry(t *testing.T) {
+	t.Setenv("GOOGLE_GENAI_API_VERSION", "")
+	attempts := 0
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		attempts++
+		body, _ := io.ReadAll(r.Body)
+		if strings.Contains(string(body), "thinkingConfig") {
+			w.Header().Set("Content-Type", "application/json")
+			w.WriteHeader(http.StatusBadRequest)
+			fmt.Fprint(w, `{"error":{"code":400,"message":"thinking_budget is not supported by this model","status":"INVALID_ARGUMENT"}}`)
+			return
+		}
+		w.Header().Set("Content-Type", "application/json")
+		fmt.Fprint(w, `{
+			"candidates": [
+				{
+					"content": {"parts": [{"text": "The gate opens."}], "role": "model"},
+					"finishReason": "STOP"
+				}
+			]
+		}`)
+	}))
+	defer server.Close()
+
+	budget := 1024
+	provider, err := geminillm.NewGeminiProvider("test-gemini", geminillm.GeminiProviderOptions{
+		Model:          "gemini-2.0-flash",
+		APIKey:         "test-key",
+		ThinkingBudget: &budget,
+		BaseURL:        server.URL,
+		HTTPClient:     server.Client(),
+	})
+	if err != nil {
+		t.Fatalf("NewGeminiProvider: %v", err)
+	}
+
+	resp, err := provider.Generate(context.Background(), harness.GenerateRequest{Prompt: "Open the gate."})
+	if err != nil {
+		t.Fatalf("Generate failed: %v", err)
+	}
+	if attempts != 2 {
+		t.Errorf("attempts = %d, want 2", attempts)
+	}
+	if resp.Text != "The gate opens." {
+		t.Errorf("resp.Text = %q, want %q", resp.Text, "The gate opens.")
 	}
 }

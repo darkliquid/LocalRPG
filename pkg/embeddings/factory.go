@@ -110,8 +110,9 @@ func NewProviderFromConfig(cfg config.EmbeddingsConfig) (Provider, error) {
 			model = cfg.Model
 		}
 		raw, _ := json.Marshal(map[string]any{
-			"api_key": pCfg.APIKey,
-			"model":   model,
+			"api_key":    pCfg.APIKey,
+			"model":      model,
+			"dimensions": cfg.Dimensions,
 		})
 		inst, err := reg.Build(context.Background(), raw)
 		if err != nil {
